@@ -19,11 +19,13 @@ import {
 } from '@/components/team/team-header';
 import { teamStatsQuery, useTeamSyncEvents } from '@/lib/team-api';
 import { dateTime, dayLabel, isRangeId, resolveRange } from '@/lib/team-days';
+import { prSortFrom, prSortParams } from '@/lib/team-pr-sort';
 import { cn } from '@/lib/utils';
 
 // Linear stats (Contracts 37.4) and txe PRs (37.6). The selection lives in the address: view (prs: txe PRs), range (and
 // from, to for a custom range), people (the filter), person (a row of the People table), day (with person, a heatmap
-// cell; in txe PRs, the clicked day, with person a cell of the one-day grid) and avg (day: the People table per day)
+// cell; in txe PRs, the clicked day, with person a cell of the one-day grid), avg (day: the People table per day), and
+// in txe PRs the list's sort, order and page (37.8: a PR's detail keeps them for its way back)
 export function TeamPage() {
   useTeamSyncEvents();
   const [params, setParams] = useSearchParams();
@@ -114,7 +116,7 @@ export function TeamPage() {
           <ViewSwitch
             view={view}
             onChange={(next) => {
-              update({ view: next === 'prs' ? 'prs' : null, person: null, day: null });
+              update({ view: next === 'prs' ? 'prs' : null, person: null, day: null, page: null });
             }}
           />
           <RangePicker
@@ -129,19 +131,26 @@ export function TeamPage() {
                       from: from ?? data?.from ?? null,
                       to: to ?? data?.to ?? null,
                       day: null,
+                      page: null,
                     }
-                  : { range: next === '30' ? null : next, from: null, to: null, day: null },
+                  : {
+                      range: next === '30' ? null : next,
+                      from: null,
+                      to: null,
+                      day: null,
+                      page: null,
+                    },
               );
             }}
             onCustom={(f, t) => {
-              update({ range: 'custom', from: f, to: t, day: null });
+              update({ range: 'custom', from: f, to: t, day: null, page: null });
             }}
           />
           <PeopleFilter
             everyone={data?.everyone ?? []}
             selected={people}
             onChange={(next) => {
-              update({ people: next.join(','), person: null, day: null });
+              update({ people: next.join(','), person: null, day: null, page: null });
             }}
           />
           <SyncStatus time={time} />
@@ -161,7 +170,19 @@ export function TeamPage() {
           day={listDay}
           person={listDay === null ? null : person}
           onSelect={(next) => {
-            update({ day: next?.day ?? null, person: next?.person ?? null });
+            update({ day: next?.day ?? null, person: next?.person ?? null, page: null });
+          }}
+          listState={{
+            sort: prSortFrom(params.get('sort'), params.get('order')),
+            page: Math.max(1, Number(params.get('page') ?? '1') || 1),
+            onSort: (next) => {
+              update({ ...prSortParams(next), page: null });
+            },
+            onPage: (next) => {
+              update({ page: next === 1 ? null : String(next) });
+            },
+            // The detail keeps this address's selection, so its way back returns here
+            detailHref: (n) => `/team/prs/${String(n)}?${params.toString()}`,
           }}
         />
       )}

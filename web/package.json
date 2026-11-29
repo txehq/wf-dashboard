@@ -21,6 +21,7 @@
     "@xyflow/react": "12.12.0",
     "class-variance-authority": "0.7.1",
     "cn": "0.4.0",
+    "d3-scale": "4.0.3",
     "diff": "9.0.0",
     "elkjs": "0.12.1",
     "github-markdown-css": "5.9.0",
@@ -50,6 +51,7 @@
   "devDependencies": {
     "@tailwindcss/typography": "0.5.20",
     "@tailwindcss/vite": "4.3.3",
+    "@types/d3-scale": "4.0.9",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "@types/node": "26.6.4",

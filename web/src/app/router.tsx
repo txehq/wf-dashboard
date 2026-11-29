@@ -15,6 +15,7 @@ import { TasksPage } from '@/pages/tasks';
 import { TaskDetailPage } from '@/pages/tasks-detail';
 import { TaskNewPage } from '@/pages/tasks-new';
 import { TeamPage } from '@/pages/team';
+import { TeamPrPage } from '@/pages/team-pr';
 import { VariantPage, VariantsRedirect } from '@/pages/variants';
 import { WorkflowPage } from '@/pages/workflow-detail';
 import { WorkflowsPage } from '@/pages/workflows';
@@ -44,6 +45,7 @@ export const router = createBrowserRouter([
       { path: 'analyses/:id', element: <AnalysisDetailPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'team', element: <TeamPage /> },
+      { path: 'team/prs/:number', element: <TeamPrPage /> },
     ],
   },
 ]);

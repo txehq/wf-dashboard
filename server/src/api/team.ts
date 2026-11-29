@@ -6,12 +6,15 @@ import {
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
 import type { SettingsStore } from '../runs/settings.js';
+import { createPrDetails } from '../team/pr-detail.js';
 import { prTimingsView } from '../team/pr-timings.js';
 import { Days, loadTeamData, type TeamData, teamIssueRows, teamStats } from '../team/stats.js';
 import type { TeamSync } from '../team/sync.js';
 import {
   IsoDay,
   TeamIssues,
+  TeamPrCommitJobs,
+  TeamPrDetail,
   TeamPrTimings,
   TeamStats,
   TeamSyncState,
@@ -122,6 +125,41 @@ export const teamRoutes: FastifyPluginCallbackZod<{
       }
       return prTimingsView(db, data(), timedRepo, { ...range, people }, day ?? null);
     },
+  );
+
+  // One PR's run detail (37.8): read from GitHub unless saved and settled; refresh=1 reads it anyway. A failed read
+  // comes back as error beside what was saved
+  const details = createPrDetails({ db, repo: timedRepo, now });
+  const Refresh = z.object({ refresh: z.literal('1').optional() });
+  const PrNumber = z.coerce.number().int().positive();
+
+  app.get(
+    '/api/team/prs/:number',
+    {
+      schema: {
+        params: z.object({ number: PrNumber }),
+        querystring: Refresh,
+        response: { 200: TeamPrDetail },
+      },
+    },
+    async (request) => ({
+      timezone: settings.get().teamStatsTimezone,
+      ...(await details.pr(request.params.number, request.query.refresh === '1')),
+    }),
+  );
+
+  // The jobs of one commit's runs, read when the page expands the commit
+  app.get(
+    '/api/team/prs/:number/commits/:sha',
+    {
+      schema: {
+        params: z.object({ number: PrNumber, sha: z.string().regex(/^[0-9a-f]{40}$/) }),
+        querystring: Refresh,
+        response: { 200: TeamPrCommitJobs },
+      },
+    },
+    (request) =>
+      details.jobs(request.params.number, request.params.sha, request.query.refresh === '1'),
   );
 
   app.get('/api/team/sync', { schema: { response: { 200: TeamSyncState } } }, () => ({

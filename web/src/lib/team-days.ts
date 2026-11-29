@@ -53,6 +53,19 @@ export function dateTime(ms: number, timeZone: string): string {
   }).format(new Date(ms));
 }
 
+// "Nov 18, 13:53:02": the times of one PR's runs and jobs (37.8)
+export function dateTimeSeconds(ms: number, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(new Date(ms));
+}
+
 // "Nov 4" for a yyyy-mm-dd day
 export function dayLabel(day: string): string {
   return new Intl.DateTimeFormat('en-US', {

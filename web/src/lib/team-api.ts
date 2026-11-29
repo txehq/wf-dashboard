@@ -4,6 +4,12 @@ import type {
   DayCell,
   Person,
   PersonStats,
+  PrDetailCommit,
+  PrDetailJob,
+  PrDetailJobTimes,
+  PrDetailRun,
+  PrDetailRunJobs,
+  PrDetailView,
   PrProblem,
   PrTimingDay,
   PrTimingRow,
@@ -11,6 +17,8 @@ import type {
   TeamIssuePr,
   TeamIssueRow,
   TeamIssues,
+  TeamPrCommitJobs,
+  TeamPrDetail,
   TeamPrTimings,
   TeamStats,
   TeamSyncState,
@@ -25,12 +33,20 @@ export type {
   DayCell,
   Person,
   PersonStats,
+  PrDetailCommit,
+  PrDetailJob,
+  PrDetailJobTimes,
+  PrDetailRun,
+  PrDetailRunJobs,
+  PrDetailView,
   PrProblem,
   PrTimingDay,
   PrTimingRow,
   Spread,
   TeamIssuePr,
   TeamIssueRow,
+  TeamPrCommitJobs,
+  TeamPrDetail,
   TeamPrTimings,
   TeamStats,
   TeamSyncState,
@@ -101,6 +117,30 @@ export const teamSyncQuery = queryOptions({
   queryKey: ['team', 'sync'],
   queryFn: async () => (await requestJson('GET', '/api/team/sync')) as TeamSyncState,
 });
+
+// One PR's run detail (37.8). The server reads GitHub unless it has the PR settled; refresh reads it anyway. Its keys
+// are outside ['team'], so the end of a sync does not read it again
+export const prDetailUrl = (number: number, refresh: boolean) =>
+  `/api/team/prs/${String(number)}${refresh ? '?refresh=1' : ''}`;
+
+export const teamPrDetailQuery = (number: number) =>
+  queryOptions({
+    queryKey: ['team-pr', number],
+    queryFn: async () => (await requestJson('GET', prDetailUrl(number, false))) as TeamPrDetail,
+    // Opening the page is what reads it: not again on focus
+    refetchOnWindowFocus: false,
+  });
+
+export const prCommitJobsUrl = (number: number, sha: string, refresh: boolean) =>
+  `/api/team/prs/${String(number)}/commits/${sha}${refresh ? '?refresh=1' : ''}`;
+
+export const teamPrCommitJobsQuery = (number: number, sha: string) =>
+  queryOptions({
+    queryKey: ['team-pr', number, 'commit', sha],
+    queryFn: async () =>
+      (await requestJson('GET', prCommitJobsUrl(number, sha, false))) as TeamPrCommitJobs,
+    refetchOnWindowFocus: false,
+  });
 
 export async function startTeamSync(): Promise<TeamSyncView> {
   return (await requestJson('POST', '/api/team/sync')) as TeamSyncView;

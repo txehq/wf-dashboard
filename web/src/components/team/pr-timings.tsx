@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Check, X } from 'lucide-react';
-import { useState } from 'react';
+import type { MouseEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
 import {
   Bar,
   BarChart,
@@ -33,6 +34,7 @@ import {
 import { axisTick, chartMargin, Y_AXIS_WIDTH } from '@/lib/team-chart';
 import { dateTime, dayLabel } from '@/lib/team-days';
 import { duration, HOUR, spreadTitle } from '@/lib/team-durations';
+import { firstOrder, type PrSort, type PrSortColumn } from '@/lib/team-pr-sort';
 import { cn } from '@/lib/utils';
 
 // txe PRs (Contracts 37.6): the numbers over the range, the PRs merged per day (slow CI the darker part) with the daily
@@ -44,24 +46,39 @@ import { cn } from '@/lib/utils';
 // CI from this long is slow (SLOW_CI_MS on the server)
 const SLOW_CI = '25m';
 
-// A duration in the PR list; null when GitHub's recorded times are reversed, a dash with both times in the hover
+// A link inside a PR row does its own thing: the row's click opens the detail only from elsewhere
+const stopRow = (e: MouseEvent) => {
+  e.stopPropagation();
+};
+
+// A duration in the PR list; null when GitHub's recorded times are reversed, a dash with both times in the hover. With
+// href the value links there
 function DurationCell({
   value,
   title,
   reversed,
   className,
+  href,
 }: {
   value: number | null;
   title: string;
   reversed: string;
   className?: string;
+  href?: string;
 }) {
+  const text = value === null ? '—' : duration(value);
   return (
     <td
       className={cn('px-3 py-1.5 text-right whitespace-nowrap tabular-nums', className)}
       title={value === null ? `${reversed}. Left out of the averages and medians` : title}
     >
-      {value === null ? '—' : duration(value)}
+      {href === undefined ? (
+        text
+      ) : (
+        <Link to={href} className="hover:underline" onClick={stopRow}>
+          {text}
+        </Link>
+      )}
     </td>
   );
 }
@@ -400,18 +417,21 @@ function PrDayGrid({
   );
 }
 
-const columns = [
-  { id: 'number', label: 'PR', value: (p: PrTimingRow) => p.number },
-  { id: 'author', label: 'Author', value: (p: PrTimingRow) => p.person ?? p.author ?? '' },
-  { id: 'mergedAt', label: 'Merged', value: (p: PrTimingRow) => p.mergedAt },
-  { id: 'openToMerge', label: 'Open → merge', value: (p: PrTimingRow) => p.openToMerge },
-  { id: 'readyToMerge', label: 'Ready → merge', value: (p: PrTimingRow) => p.readyToMerge },
-  { id: 'ci', label: 'CI', value: (p: PrTimingRow) => p.ci },
-  { id: 'ciRuns', label: 'Runs', value: (p: PrTimingRow) => p.ciRuns },
-] as const;
-type ColumnId = (typeof columns)[number]['id'];
+const columns: readonly {
+  id: PrSortColumn;
+  label: string;
+  value: (p: PrTimingRow) => string | number | null;
+}[] = [
+  { id: 'number', label: 'PR', value: (p) => p.number },
+  { id: 'author', label: 'Author', value: (p) => p.person ?? p.author ?? '' },
+  { id: 'mergedAt', label: 'Merged', value: (p) => p.mergedAt },
+  { id: 'openToMerge', label: 'Open → merge', value: (p) => p.openToMerge },
+  { id: 'readyToMerge', label: 'Ready → merge', value: (p) => p.readyToMerge },
+  { id: 'ci', label: 'CI', value: (p) => p.ci },
+  { id: 'ciRuns', label: 'Runs', value: (p) => p.ciRuns },
+];
 
-const columnTitles: Partial<Record<ColumnId, string>> = {
+const columnTitles: Partial<Record<PrSortColumn, string>> = {
   openToMerge: measures[0].title,
   readyToMerge: measures[1].title,
   ci: measures[2].title,
@@ -419,13 +439,9 @@ const columnTitles: Partial<Record<ColumnId, string>> = {
     'Workflow runs on the last commit, started before the merge, and whether each workflow passed in the end',
 };
 
-interface Sort {
-  id: ColumnId;
-  desc: boolean;
-}
-
-function sortPrs(prs: PrTimingRow[], sort: Sort) {
-  const column = columns.find((c) => c.id === sort.id) ?? columns[3];
+function sortPrs(prs: PrTimingRow[], sort: PrSort) {
+  const column = columns.find((c) => c.id === sort.id);
+  if (column === undefined) throw new Error(`No PR column ${sort.id}`);
   return [...prs].sort((a, b) => {
     const x = column.value(a);
     const y = column.value(b);
@@ -441,14 +457,18 @@ function PrTable({
   rows,
   sort,
   onSort,
+  detailHref,
   timeZone,
 }: {
   // One page, already sorted
   rows: PrTimingRow[];
-  sort: Sort;
-  onSort: (sort: Sort) => void;
+  sort: PrSort;
+  onSort: (sort: PrSort) => void;
+  // The PR's run detail page (37.8), opened by a click on the row outside the GitHub link, or on the CI cell
+  detailHref: (number: number) => string;
   timeZone: string;
 }) {
+  const navigate = useNavigate();
   return (
     <div className="overflow-x-auto rounded-lg border">
       <table className="w-full text-sm" data-testid="prs-table">
@@ -472,7 +492,7 @@ function PrTable({
                     onSort(
                       sort.id === c.id
                         ? { id: c.id, desc: !sort.desc }
-                        : { id: c.id, desc: c.id !== 'author' },
+                        : { id: c.id, desc: firstOrder(c.id) },
                     );
                   }}
                 >
@@ -489,9 +509,12 @@ function PrTable({
             <tr
               key={p.url}
               className={cn(
-                'border-b last:border-0',
+                'cursor-pointer border-b last:border-0',
                 p.slowCi ? 'bg-(--slow-ci-row)' : 'hover:bg-muted/50',
               )}
+              onClick={() => {
+                void navigate(detailHref(p.number));
+              }}
             >
               <td className="max-w-[36rem] px-3 py-1.5">
                 <a
@@ -500,6 +523,7 @@ function PrTable({
                   rel="noreferrer"
                   className="flex min-w-0 gap-2 hover:underline"
                   title={p.title}
+                  onClick={stopRow}
                 >
                   <span className="shrink-0 tabular-nums text-muted-foreground">#{p.number}</span>
                   <span className="truncate">{p.title}</span>
@@ -528,12 +552,14 @@ function PrTable({
               {p.ciStartedAt !== null && p.ciEndedAt !== null ? (
                 <DurationCell
                   value={p.ci}
+                  href={detailHref(p.number)}
                   className={cn(p.slowCi && 'bg-(--slow-ci-cell) font-medium')}
                   title={[
                     `${dateTime(p.ciStartedAt, timeZone)} – ${dateTime(p.ciEndedAt, timeZone)}`,
                     p.slowCi && `Slow CI (${SLOW_CI}+)`,
                     p.slowest !== null &&
                       `Slowest workflow: ${p.slowest.workflow}, ${duration(p.slowest.duration)}, ended ${p.slowest.afterMerge ? 'after' : 'before'} the merge`,
+                    'Click for every run and job',
                   ]
                     .filter((t) => t !== false)
                     .join('\n')}
@@ -541,7 +567,9 @@ function PrTable({
                 />
               ) : (
                 <td className="px-3 py-1.5 text-right whitespace-nowrap text-muted-foreground">
-                  {p.ciRunning ? 'running' : 'no runs'}
+                  <Link to={detailHref(p.number)} className="hover:underline" onClick={stopRow}>
+                    {p.ciRunning ? 'running' : 'no runs'}
+                  </Link>
                 </td>
               )}
               <td className="px-3 py-1.5 text-right whitespace-nowrap tabular-nums">
@@ -570,34 +598,37 @@ function PrTable({
   );
 }
 
-// The PR list, paged like the Issues list; a new sort, selection, range or People filter starts again at page 1
+// The list's sort and page live in the address, so coming back from a PR's detail finds the list as it was; the page
+// sets page 1 for a new sort, selection, range or People filter
+export interface PrListState {
+  sort: PrSort;
+  page: number;
+  onSort: (sort: PrSort) => void;
+  onPage: (page: number) => void;
+  detailHref: (number: number) => string;
+}
+
+// The PR list, paged like the Issues list
 function PrList({
   prs,
   error,
-  query,
   selection,
   scope,
   onClear,
+  list,
   timeZone,
 }: {
   // undefined while the clicked day's PRs load
   prs: PrTimingRow[] | undefined;
   error: Error | null;
-  query: StatsQuery;
   // The clicked day or cell; null for the range
   selection: CellRef | { day: string } | null;
   scope: string;
   onClear: () => void;
+  list: PrListState;
   timeZone: string;
 }) {
-  const [sort, setSort] = useState<Sort>({ id: 'openToMerge', desc: true });
-  const [page, setPage] = useState(1);
-  const key = JSON.stringify({ query, selection, sort });
-  const [shownKey, setShownKey] = useState(key);
-  if (shownKey !== key) {
-    setShownKey(key);
-    setPage(1);
-  }
+  const { sort, page } = list;
   const total = prs?.length ?? 0;
   return (
     <Section
@@ -618,7 +649,7 @@ function PrList({
               total={total}
               unit={total === 1 ? 'PR' : 'PRs'}
               label="PR pages"
-              onPage={setPage}
+              onPage={list.onPage}
               testId="prs-pager"
             />
           </span>
@@ -634,7 +665,8 @@ function PrList({
         <PrTable
           rows={sortPrs(prs, sort).slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)}
           sort={sort}
-          onSort={setSort}
+          onSort={list.onSort}
+          detailHref={list.detailHref}
           timeZone={timeZone}
         />
       )}
@@ -650,12 +682,14 @@ export function PrTimings({
   day,
   person,
   onSelect,
+  listState,
 }: {
   query: StatsQuery;
   scope: string;
   day: string | null;
   person: string | null;
   onSelect: (selection: { day: string; person: string | null } | null) => void;
+  listState: PrListState;
 }) {
   // The range's summary and chart come with every answer; a clicked day only narrows the list
   const range = useQuery(teamPrsQuery({ ...query, day: null }));
@@ -689,7 +723,6 @@ export function PrTimings({
           <PrList
             prs={cell === null ? dayPrs : dayPrs?.filter((p) => p.authorKey === cell.person)}
             error={list.error}
-            query={query}
             selection={cell ?? (day === null ? null : { day })}
             scope={
               cell === null || author === undefined
@@ -699,6 +732,7 @@ export function PrTimings({
             onClear={() => {
               onSelect(null);
             }}
+            list={listState}
             timeZone={data.timezone}
           />
         </>

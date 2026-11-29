@@ -19,6 +19,18 @@ export function duration(ms: number): string {
   return `${String(Math.floor(ms / DAY))}d${h === 0 ? '' : ` ${String(h)}h`}`;
 }
 
+const two = (n: number) => String(n).padStart(2, '0');
+
+// To the second, for one run or job (37.8): 45s, 2m 08s, 1h 08m 43s; from a day on as duration
+export function preciseDuration(ms: number): string {
+  if (ms >= DAY) return duration(ms);
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return `${String(s)}s`;
+  const sec = two(s % 60);
+  if (s < 3600) return `${String(Math.floor(s / 60))}m ${sec}s`;
+  return `${String(Math.floor(s / 3600))}h ${two(Math.floor((s % 3600) / 60))}m ${sec}s`;
+}
+
 // The hover of a spread: what it measures, then its numbers over the PRs or issues (noun) that have it
 export const spreadTitle = (title: string, s: Spread, noun: string) =>
   s === null

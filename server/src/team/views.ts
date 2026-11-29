@@ -266,3 +266,147 @@ export const TeamPrTimings = z.object({
   prs: z.array(PrTimingRow),
 });
 export type TeamPrTimings = z.infer<typeof TeamPrTimings>;
+
+// One PR's run detail (37.8); times and durations in ms, a duration null when its recorded times are reversed
+
+// One job's three parts, for the run's row: the job that ended last and the one queued longest
+export const PrDetailJobTimes = z.object({
+  id: z.number(),
+  name: z.string(),
+  blocked: z.number().nullable(),
+  queued: z.number().nullable(),
+  runTime: z.number().nullable(),
+});
+export type PrDetailJobTimes = z.infer<typeof PrDetailJobTimes>;
+
+// A workflow run on one commit
+export const PrDetailRun = z.object({
+  id: z.number(),
+  workflow: z.string(),
+  url: z.string(),
+  event: z.string(),
+  // GitHub's check suite status and conclusion (COMPLETED, SUCCESS, ...)
+  status: z.string(),
+  conclusion: z.string().nullable(),
+  createdAt: z.number(),
+  // The last update of a finished run; null while it goes
+  endedAt: z.number().nullable(),
+  // Creation to end
+  duration: z.number().nullable(),
+  // Jobs of the latest attempt
+  jobs: z.number(),
+  // From the saved jobs of the commit (PrDetailRunJobs); null until they are read
+  attempts: z.number().nullable(),
+  lastJob: PrDetailJobTimes.nullable(),
+  longestQueue: PrDetailJobTimes.nullable(),
+  // Created after the merge, so not part of the CI
+  afterMerge: z.boolean(),
+  // Creation to end of SLOW_CI_MS or longer: the run alone makes its commit's CI slow
+  slow: z.boolean(),
+});
+export type PrDetailRun = z.infer<typeof PrDetailRun>;
+
+export const PrDetailCommit = z.object({
+  sha: z.string(),
+  message: z.string(),
+  committedAt: z.number(),
+  // When it reached GitHub: the force push that brought it, else its first run's creation, else (a commit pushed
+  // below a later one, which alone gets runs) that later commit's push, named by pushedWith
+  pushedAt: z.number().nullable(),
+  pushedWith: z.string().nullable(),
+  // A head a force push replaced: no longer among the PR's commits
+  forcePushedAt: z.number().nullable(),
+  // The last head commit before the merge (the PR's head while open), whose CI is the PR's (37.6)
+  head: z.boolean(),
+  runs: z.array(PrDetailRun),
+  // Runs by conclusion (lowercase), running ones as running
+  outcomes: z.record(z.string(), z.number()),
+  // The 37.6 CI of this commit: null without runs, while one goes, or with reversed times
+  ci: z.number().nullable(),
+  ciRunning: z.boolean(),
+  slowCi: z.boolean(),
+});
+export type PrDetailCommit = z.infer<typeof PrDetailCommit>;
+
+export const PrDetailEvent = z.object({
+  type: z.enum(['ready', 'draft', 'merged']),
+  at: z.number(),
+});
+export type PrDetailEvent = z.infer<typeof PrDetailEvent>;
+
+export const PrDetailView = z.object({
+  repo: z.string(),
+  number: z.number(),
+  title: z.string(),
+  url: z.string(),
+  state: z.enum(['OPEN', 'CLOSED', 'MERGED']),
+  author: z.string().nullable(),
+  mergedBy: z.string().nullable(),
+  createdAt: z.number(),
+  // The last ready for review; null when the PR never was a draft
+  readyAt: z.number().nullable(),
+  mergedAt: z.number().nullable(),
+  openToMerge: z.number().nullable(),
+  readyToMerge: z.number().nullable(),
+  ci: z.number().nullable(),
+  slowCi: z.boolean(),
+  slowest: PrTimingRow.shape.slowest,
+  events: z.array(PrDetailEvent),
+  // Pushed first to last, heads replaced by force pushes among them
+  commits: z.array(PrDetailCommit),
+  // Every run finished, so a merged PR is not read again
+  settled: z.boolean(),
+});
+export type PrDetailView = z.infer<typeof PrDetailView>;
+
+// The saved detail (null before the first read succeeds) and the read's failure, if this request's read failed
+export const TeamPrDetail = z.object({
+  timezone: z.string(),
+  detail: PrDetailView.nullable(),
+  readAt: z.number().nullable(),
+  error: z.string().nullable(),
+});
+export type TeamPrDetail = z.infer<typeof TeamPrDetail>;
+
+export const PrDetailJob = z.object({
+  id: z.number(),
+  name: z.string(),
+  attempt: z.number(),
+  // REST status and conclusion (completed, success, ...)
+  status: z.string(),
+  conclusion: z.string().nullable(),
+  labels: z.array(z.string()),
+  runner: z.string().nullable(),
+  // The start of the job's attempt: the run's creation for the first, run_started_at of a re-run; null while not read
+  attemptStartedAt: z.number().nullable(),
+  createdAt: z.number(),
+  startedAt: z.number().nullable(),
+  completedAt: z.number().nullable(),
+  // Blocked: its attempt's start to its creation (waiting on the jobs it needs or a concurrency group); queued: its
+  // creation to its start (waiting for a runner with its labels); run time: its start to its end
+  blocked: z.number().nullable(),
+  queued: z.number().nullable(),
+  runTime: z.number().nullable(),
+  // The longest run time of the run's jobs
+  slowest: z.boolean(),
+});
+export type PrDetailJob = z.infer<typeof PrDetailJob>;
+
+// A run's jobs, every attempt's, without the jobs a re-run of failed jobs carried over unchanged
+export const PrDetailRunJobs = z.object({
+  runId: z.number(),
+  attempts: z.number(),
+  lastJob: PrDetailJobTimes.nullable(),
+  longestQueue: PrDetailJobTimes.nullable(),
+  jobs: z.array(PrDetailJob),
+});
+export type PrDetailRunJobs = z.infer<typeof PrDetailRunJobs>;
+
+// The saved jobs of one commit's runs; error holds the failures of this request's reads, one run per line
+export const TeamPrCommitJobs = z.object({
+  sha: z.string(),
+  readAt: z.number().nullable(),
+  error: z.string().nullable(),
+  runs: z.array(PrDetailRunJobs),
+});
+export type TeamPrCommitJobs = z.infer<typeof TeamPrCommitJobs>;

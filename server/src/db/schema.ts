@@ -1330,6 +1330,20 @@ export const teamPrTimingWindows = sqliteTable(
   (t) => [primaryKey({ columns: [t.repo, t.from] })],
 );
 
+// One PR's run detail as read from GitHub (37.8, migration 0037): part 'pr' is the PR with its timeline, commits and
+// their workflow runs (the GraphQL read), and a commit's sha holds the jobs of that commit's runs (the REST reads)
+export const teamPrDetails = sqliteTable(
+  'team_pr_details',
+  {
+    repo: text('repo').notNull(),
+    number: integer('number').notNull(),
+    part: text('part').notNull(),
+    data: text('data', { mode: 'json' }).notNull(),
+    readAt: integer('read_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.repo, t.number, t.part] })],
+);
+
 // running is in progress; interrupted was stopped by a server shutdown (or found running at startup); failed holds the
 // original error text. Only one sync runs at a time (37.2)
 export const teamSyncStatuses = ['running', 'succeeded', 'failed', 'interrupted'] as const;

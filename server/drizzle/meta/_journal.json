@@ -260,6 +260,13 @@
       "when": 1795090321038,
       "tag": "0036_team-pr-slowest-run",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1795178450597,
+      "tag": "0037_team-pr-details",
+      "breakpoints": true
     }
   ]
 }
