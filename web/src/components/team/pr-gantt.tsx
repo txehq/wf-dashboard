@@ -194,6 +194,17 @@ export function PrGantt({
                             attempt {j.attempt}
                           </span>
                         )}
+                        {j.runTime !== null && (
+                          <span
+                            className={cn(
+                              'ml-auto shrink-0 tabular-nums',
+                              j.slowest ? 'font-medium' : 'text-muted-foreground',
+                            )}
+                            title="From the job’s start to its end"
+                          >
+                            {preciseDuration(j.runTime)}
+                          </span>
+                        )}
                       </button>
                     }
                   >

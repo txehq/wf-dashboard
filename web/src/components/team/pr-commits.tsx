@@ -42,13 +42,11 @@ function Toggle({ open, label }: { open: boolean; label: string }) {
 
 const ms = (value: number | null) => (value === null ? '—' : preciseDuration(value));
 
+// Run sits next to the name, so how long each job really ran reads at a glance (37.8)
 const jobHeads = [
-  { label: 'Job' },
-  { label: 'Result' },
-  { label: 'Runner' },
-  { label: 'Created' },
-  { label: 'Started' },
-  { label: 'Ended' },
+  { label: 'Job', left: true },
+  { label: 'Run', title: 'From the job’s start to its end' },
+  { label: 'Result', left: true },
   {
     label: 'Blocked',
     title:
@@ -58,8 +56,14 @@ const jobHeads = [
     label: 'Queued',
     title: 'From the job’s creation to its start: waiting for a runner with its labels',
   },
-  { label: 'Run', title: 'From the job’s start to its end' },
+  { label: 'Created' },
+  { label: 'Started' },
+  { label: 'Ended' },
+  { label: 'Runner', left: true },
 ];
+
+// A blocked or queued time of 0 leaves its cell empty
+const wait = (value: number | null) => (value === 0 ? '' : ms(value));
 
 function JobsTable({
   runId,
@@ -83,11 +87,11 @@ function JobsTable({
     <table className="w-full text-xs" data-testid={`jobs-${String(runId)}`}>
       <thead>
         <tr className="text-muted-foreground">
-          {jobHeads.map((h, i) => (
+          {jobHeads.map((h) => (
             <th
               key={h.label}
               scope="col"
-              className={cn('px-3 py-1 font-medium', i < 3 ? 'text-left' : 'text-right')}
+              className={cn('px-3 py-1 font-medium', h.left === true ? 'text-left' : 'text-right')}
               title={h.title}
             >
               {h.label}
@@ -118,11 +122,22 @@ function JobsTable({
                 )}
               </span>
             </td>
+            <td className="px-3 py-1 text-right font-semibold whitespace-nowrap tabular-nums">
+              {ms(j.runTime)}
+            </td>
             <td className="px-3 py-1 whitespace-nowrap">
               <Outcome status={j.status} conclusion={j.conclusion} />
             </td>
-            <td className="px-3 py-1 whitespace-nowrap" title={j.runner ?? undefined}>
-              {j.labels.join(', ') || '—'}
+            <td
+              className="px-3 py-1 text-right whitespace-nowrap tabular-nums"
+              title={
+                j.attemptStartedAt === null ? 'Its re-run attempt’s start is not read' : undefined
+              }
+            >
+              {wait(j.blocked)}
+            </td>
+            <td className="px-3 py-1 text-right whitespace-nowrap tabular-nums">
+              {wait(j.queued)}
             </td>
             <td className="px-3 py-1 text-right whitespace-nowrap tabular-nums">
               {time(j.createdAt)}
@@ -139,22 +154,8 @@ function JobsTable({
             >
               {sameDay(j.completedAt, j.createdAt)}
             </td>
-            <td
-              className="px-3 py-1 text-right whitespace-nowrap tabular-nums"
-              title={
-                j.attemptStartedAt === null ? 'Its re-run attempt’s start is not read' : undefined
-              }
-            >
-              {ms(j.blocked)}
-            </td>
-            <td className="px-3 py-1 text-right whitespace-nowrap tabular-nums">{ms(j.queued)}</td>
-            <td
-              className={cn(
-                'px-3 py-1 text-right whitespace-nowrap tabular-nums',
-                j.slowest && 'font-medium',
-              )}
-            >
-              {ms(j.runTime)}
+            <td className="px-3 py-1 whitespace-nowrap" title={j.runner ?? undefined}>
+              {j.labels.join(', ') || '—'}
             </td>
           </tr>
         ))}
@@ -228,11 +229,12 @@ function RunsTable({
           {commit.runs.map((r) => {
             const open = openRuns.has(r.id);
             const runJobs = read.get(r.id);
+            const slowestJob = runJobs?.jobs.find((j) => j.slowest);
             return (
               <Fragment key={r.id}>
                 <tr
                   id={`run-${String(r.id)}`}
-                  className="cursor-pointer border-t hover:bg-muted/50"
+                  className="cursor-pointer border-t align-top hover:bg-muted/50"
                   onClick={() => {
                     onToggleRun(r.id);
                   }}
@@ -280,13 +282,23 @@ function RunsTable({
                       : time(r.endedAt, 'running')}
                   </td>
                   <td
-                    className={cn(
-                      'px-3 py-1 text-right whitespace-nowrap tabular-nums',
-                      r.slow && 'bg-(--slow-ci-cell) font-medium',
-                    )}
+                    className="px-3 py-1 text-right whitespace-nowrap tabular-nums"
                     title={r.slow ? 'Slow CI (25m+)' : undefined}
                   >
-                    {ms(r.duration)}
+                    <span
+                      className={cn(r.slow && '-mx-1 rounded bg-(--slow-ci-cell) px-1 font-medium')}
+                    >
+                      {ms(r.duration)}
+                    </span>
+                    {/* A second line as wide as the cell that overflows to the left under Ended and Created, so the
+                        note widens no column and Workflow keeps its width */}
+                    {slowestJob?.runTime != null && (
+                      <span className="flex w-0 min-w-full justify-end text-muted-foreground">
+                        <span title={slowestJob.name}>
+                          slowest job ran {ms(slowestJob.runTime)}
+                        </span>
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-1 text-right tabular-nums">{r.jobs}</td>
                   <td
